@@ -426,6 +426,49 @@ export default function CustomerSalePage() {
             if (typeof document !== 'undefined' && store.store_name) {
               document.title = `NAO3 - ${store.store_name}`;
             }
+
+            // 당일 고객 전단지 열람 수 집계 (일자별 누적 없이 당일 1칸만 유지, 동일 손님 하루 1회만 카운트)
+            try {
+              const isPreviewParam = new URLSearchParams(window.location.search).get('preview') === 'true';
+              const isHqOwner = localStorage.getItem('nao3_hq_owner_device') === 'true';
+              const ua = navigator.userAgent || '';
+              const isBot = /bot|crawler|spider|crawling|kakaotalk-scrap|facebookexternalhit|slackbot|HeadlessChrome/i.test(ua);
+              const todayKst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+              const localViewKey = `nao3_flyer_viewed_${store.id}_${todayKst}`;
+
+              if (!isPreviewParam && !isHqOwner && !isBot && localStorage.getItem(localViewKey) !== 'true') {
+                localStorage.setItem(localViewKey, 'true');
+                const settingKey = `STORE_TODAY_VIEWS_${store.id}`;
+                supabase
+                  .from('nao3_system_settings')
+                  .select('setting_value')
+                  .eq('setting_key', settingKey)
+                  .maybeSingle()
+                  .then(async ({ data: existingRow }) => {
+                    let nextCount = 1;
+                    if (existingRow?.setting_value) {
+                      try {
+                        const parsed = JSON.parse(existingRow.setting_value);
+                        if (parsed && parsed.date === todayKst && typeof parsed.count === 'number') {
+                          nextCount = parsed.count + 1;
+                        }
+                      } catch {}
+                    }
+                    const payload = JSON.stringify({ date: todayKst, count: nextCount });
+                    if (existingRow) {
+                      await supabase
+                        .from('nao3_system_settings')
+                        .update({ setting_value: payload })
+                        .eq('setting_key', settingKey);
+                    } else {
+                      await supabase
+                        .from('nao3_system_settings')
+                        .insert({ setting_key: settingKey, setting_value: payload });
+                    }
+                  });
+              }
+            } catch {}
+
             const { data: etcRow } = await supabase
               .from('nao3_system_settings')
               .select('setting_value')

@@ -23,6 +23,7 @@ type Store = {
 export default function HqDashboardPage() {
   const [stores, setStores] = useState<Store[]>([]);
   const [pushCounts, setPushCounts] = useState<Record<string, number>>({});
+  const [todayViewCounts, setTodayViewCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [selectedLicense, setSelectedLicense] = useState<string | null>(null);
   const [editingExpiryStore, setEditingExpiryStore] = useState<Store | null>(null);
@@ -36,7 +37,7 @@ export default function HqDashboardPage() {
 
   const fetchStores = async () => {
     try {
-      const [storesRes, pushRes] = await Promise.all([
+      const [storesRes, pushRes, viewsRes] = await Promise.all([
         supabase
           .from('nao3_stores')
           .select('*')
@@ -45,6 +46,10 @@ export default function HqDashboardPage() {
           .from('nao3_system_settings')
           .select('setting_key, setting_value')
           .like('setting_key', 'PUSH_SUB_%'),
+        supabase
+          .from('nao3_system_settings')
+          .select('setting_key, setting_value')
+          .like('setting_key', 'STORE_TODAY_VIEWS_%'),
       ]);
 
       if (storesRes.error) throw storesRes.error;
@@ -85,6 +90,25 @@ export default function HqDashboardPage() {
         countsMap[s.id] = endpointSets[s.id] ? endpointSets[s.id].size : 0;
       }
       setPushCounts(countsMap);
+
+      // 매장별 당일 전단지 열람 수 집계 (오늘 날짜 KST와 일치하는 경우만 표시)
+      const todayKst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+      const viewsMap: Record<string, number> = {};
+      if (viewsRes.data) {
+        for (const row of viewsRes.data) {
+          const key: string = row.setting_key || '';
+          if (!key.startsWith('STORE_TODAY_VIEWS_')) continue;
+          const storeId = key.slice('STORE_TODAY_VIEWS_'.length);
+          if (!storeId || !row.setting_value) continue;
+          try {
+            const parsed = JSON.parse(row.setting_value);
+            if (parsed && parsed.date === todayKst && typeof parsed.count === 'number') {
+              viewsMap[storeId] = parsed.count;
+            }
+          } catch {}
+        }
+      }
+      setTodayViewCounts(viewsMap);
     } catch (err: any) {
       console.error('Error fetching stores:', err);
     } finally {
@@ -343,7 +367,7 @@ export default function HqDashboardPage() {
                 <th className="px-4 py-4 whitespace-nowrap">가맹점 상호명 / 바로가기</th>
                 <th className="px-4 py-4 whitespace-nowrap">대표자명</th>
                 <th className="px-4 py-4 whitespace-nowrap">연락처 (전화 / 이메일)</th>
-                <th className="px-4 py-4 text-center whitespace-nowrap">단골 고객수</th>
+                <th className="px-4 py-4 text-center whitespace-nowrap">단골 고객수 / 오늘 열람</th>
                 <th className="px-4 py-4 whitespace-nowrap text-center">가입일자</th>
                 <th className="px-4 py-4 text-center whitespace-nowrap">사업자등록증</th>
                 <th className="px-4 py-4 text-center whitespace-nowrap">구독 상태</th>
@@ -363,6 +387,7 @@ export default function HqDashboardPage() {
                 filteredStores.map((store, idx) => {
                   const dateStr = store.created_at ? new Date(store.created_at).toLocaleDateString('ko-KR') : '정보 없음';
                   const subCount = pushCounts[store.id] || 0;
+                  const todayViews = todayViewCounts[store.id] || 0;
                   
                   const now = new Date();
                   const expiryDateObj = store.expires_at ? new Date(store.expires_at) : null;
@@ -458,16 +483,24 @@ export default function HqDashboardPage() {
                         </div>
                       </td>
                       <td className="px-4 py-4 text-center whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-extrabold rounded-full border ${
-                            subCount > 0
-                              ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                              : 'bg-gray-50 text-gray-400 border-gray-200'
-                          }`}
-                          title="전단지 앱 설치 및 푸시 알림 동의 단골 고객 수"
-                        >
-                          🔔 {subCount.toLocaleString()}명
-                        </span>
+                        <div className="inline-flex items-center justify-center gap-1.5">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-extrabold rounded-full border ${
+                              subCount > 0
+                                ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                : 'bg-gray-50 text-gray-400 border-gray-200'
+                            }`}
+                            title="전단지 앱 설치 및 푸시 알림 동의 단골 고객 수"
+                          >
+                            🔔 {subCount.toLocaleString()}명
+                          </span>
+                          <span
+                            className="inline-flex items-center px-2.5 py-1 text-xs font-extrabold rounded-full border bg-emerald-50 text-emerald-700 border-emerald-300"
+                            title="오늘 하루 고객 전단지 링크를 열어본 사람 수 (홈 화면 미설치 손님 포함)"
+                          >
+                            오늘 {todayViews.toLocaleString()}명
+                          </span>
+                        </div>
                       </td>
                       <td className="px-4 py-4 text-gray-500 text-xs text-center whitespace-nowrap">{dateStr}</td>
                       <td className="px-4 py-4 text-center whitespace-nowrap">
