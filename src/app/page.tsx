@@ -1167,8 +1167,8 @@ export default function LandingPage() {
           <p className="mb-10 text-gray-600">라이브 홈쇼핑 부럽지 않은 미친 전단지 앱</p>
           <div className="w-24 h-[1px] bg-gray-800 mb-8"></div>
           
-          {/* Business Info (Always open for PG/Card review compliance) */}
-          <details open className="w-full max-w-3xl mx-auto mb-10 text-xs text-gray-400 cursor-pointer group select-none">
+          {/* Business Info (Collapsible) */}
+          <details className="w-full max-w-3xl mx-auto mb-10 text-xs text-gray-400 cursor-pointer group select-none">
             <summary className="font-bold hover:text-gray-300 transition-colors list-none flex justify-center items-center gap-1.5 outline-none text-gray-300">
               사업자 정보 확인하기
               <svg className="w-3 h-3 group-open:rotate-180 transition-transform duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
